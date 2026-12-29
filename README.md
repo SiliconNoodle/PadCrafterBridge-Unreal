@@ -2,9 +2,6 @@
 
 Imports PadCrafter layout URLs into Enhanced Input assets, and exports them back.
 
-**Status:** the URL handling is compiled and tested outside Unreal.
-The new 0.2 Unreal code has not been compiled or run yet.
-
 ## Install
 1. Copy the `PadCrafterBridge` folder into your project's `Plugins` folder.
 2. Build the project from your IDE (a C++ toolchain is required).
