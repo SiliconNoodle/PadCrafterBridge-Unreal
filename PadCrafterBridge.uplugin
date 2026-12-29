@@ -1,0 +1,11 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "PadCrafter Bridge",
+	"Description": "Round trip between PadCrafter layout URLs and Enhanced Input assets.",
+	"Category": "Input",
+	"CanContainContent": false,
+	"Modules": [ { "Name": "PadCrafterBridge", "Type": "Editor", "LoadingPhase": "Default" } ],
+	"Plugins": [ { "Name": "EnhancedInput", "Enabled": true } ]
+}
