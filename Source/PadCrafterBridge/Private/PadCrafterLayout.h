@@ -38,7 +38,7 @@ struct FPadCrafterContextRecord
 {
 	GENERATED_BODY()
 
-	UPROPERTY(VisibleAnywhere, Category = "PadCrafter")
+	UPROPERTY(VisibleAnywhere, Category = "PadCrafter", meta = (DisplayName = "Mapping Context Name"))
 	FString Tab;
 
 	UPROPERTY(EditAnywhere, Category = "PadCrafter")

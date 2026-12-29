@@ -16,10 +16,10 @@ struct FPadCrafterActionPlan
 	FString Label;
 	FString NewPackage;                  // used when nothing existing is chosen
 	EInputActionValueType Type = EInputActionValueType::Boolean;
-	TArray<FAssetData> Candidates;       // more than one: ask the user
+	TArray<FAssetData> Candidates;       // more than one: the user can pick
 	UInputAction* Existing = nullptr;
 
-	bool IsAmbiguous() const { return !Existing && Candidates.Num() > 1; }
+	bool IsAmbiguous() const { return Candidates.Num() > 1; }
 	FString Path() const;
 };
 
@@ -37,6 +37,7 @@ struct FPadCrafterKeyChange
 	FKey Key;
 	TSet<FString> Url;       // action object paths
 	TSet<FString> Current;
+	FString UrlText;         // labels as written in the URL
 	PadCrafterCore::EDecision Decision = PadCrafterCore::EDecision::NoChange;
 	bool bUseUrl = false;
 };
@@ -49,9 +50,7 @@ public:
 	bool Analyze(const FString& Url, const FString& Folder, const FString& LayoutName, FString& OutError);
 	/** Three-way comparison of last import, URL and assets. Changes nothing. */
 	void ComputeChanges();
-	FString Describe() const;
 	bool Apply(FString& OutError);
-	static FString NamesOf(const TSet<FString>& Paths);
 
 	TArray<FPadCrafterActionPlan> Actions;
 	TArray<FPadCrafterContextPlan> Contexts;

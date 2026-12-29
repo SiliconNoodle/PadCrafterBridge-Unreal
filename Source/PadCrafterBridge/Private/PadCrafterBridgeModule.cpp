@@ -1,5 +1,6 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Modules/ModuleManager.h"
+#include "SPadCrafterExportDialog.h"
 #include "SPadCrafterImportDialog.h"
 #include "ToolMenus.h"
 #include "Widgets/SWindow.h"
@@ -37,6 +38,17 @@ private:
 					.Title(LOCTEXT("Title", "Import PadCrafter URL"))
 					.ClientSize(FVector2D(900, 650))
 					[ SNew(SPadCrafterImportDialog) ]);
+			})));
+		Section.AddMenuEntry("PadCrafterExport",
+			LOCTEXT("Export", "Export PadCrafter URL..."),
+			LOCTEXT("ExportTip", "Build a PadCrafter URL from Input Mapping Contexts."),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateLambda([]()
+			{
+				FSlateApplication::Get().AddWindow(SNew(SWindow)
+					.Title(LOCTEXT("ExportTitle", "Export PadCrafter URL"))
+					.ClientSize(FVector2D(900, 700))
+					[ SNew(SPadCrafterExportDialog) ]);
 			})));
 	}
 };

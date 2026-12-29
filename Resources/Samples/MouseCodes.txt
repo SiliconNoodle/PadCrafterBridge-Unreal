@@ -1,0 +1,1 @@
+https://www.padcrafter.com/index.php?col=%23242424%2C%23606A6E%2C%23FFFFFF&outline=0&templates=Controller+Scheme+1&plat=0&timestamp=1798522046743&custom_0=MouseActionLeft%7EMS_000&custom_1=MouseActionRight%7EMS_200&custom_2=MouseActionMiddle%7EMS_100&custom_3=MouseActionScrollUp%7EMS_300&custom_4=MouseActionScrollDown%7EMS_400&custom_5=MouseActionDragMouse%7EMS_500

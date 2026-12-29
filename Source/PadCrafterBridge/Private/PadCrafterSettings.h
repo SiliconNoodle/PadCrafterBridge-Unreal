@@ -10,8 +10,8 @@ class UPadCrafterSettings : public UDeveloperSettings
 	GENERATED_BODY()
 
 public:
-	/** On: a label used on several tabs is one Input Action. Off: each tab gets its own. */
-	UPROPERTY(config, EditAnywhere, Category = "Import")
+	/** On: a label used in several mapping contexts is one Input Action. Off: each mapping context gets its own. */
+	UPROPERTY(config, EditAnywhere, Category = "Import", meta = (DisplayName = "Share Actions Across Mapping Contexts"))
 	bool bShareActionsAcrossTabs = true;
 
 	UPROPERTY(config, EditAnywhere, Category = "Import")

@@ -237,4 +237,177 @@ EDecision Decide(const std::set<std::string>& LastSync, const std::set<std::stri
 	if (Url == LastSync) return EDecision::KeepAsset;
 	return EDecision::Conflict;
 }
+
+std::vector<std::string> UniqueTabNames(const Layout& In)
+{
+	std::vector<std::string> Result;
+	std::set<std::string> Used;
+	for (const std::string& Base : TabNames(In))
+	{
+		std::string Name = Base;
+		for (int Number = 2; !Used.insert(MatchName(Name) + "/" + Name).second; ++Number)
+		{
+			Name = Base + " " + std::to_string(Number);
+		}
+		Result.push_back(Name);
+	}
+	return Result;
+}
+
+std::string ButtonForKey(const std::string& KeyName)
+{
+	static const struct { const char* Key; const char* Button; } Aliases[] = {
+		{"Gamepad_LeftTriggerAxis", "leftTrigger"}, {"Gamepad_RightTriggerAxis", "rightTrigger"},
+		{"Gamepad_LeftX", "leftStick"}, {"Gamepad_LeftY", "leftStick"},
+		{"Gamepad_RightX", "rightStick"}, {"Gamepad_RightY", "rightStick"},
+	};
+	for (const auto& Alias : Aliases)
+	{
+		if (KeyName == Alias.Key) return Alias.Button;
+	}
+	for (const ButtonInfo& Info : Buttons)
+	{
+		if (Info.Key && KeyName == Info.Key) return Info.Name;
+	}
+	return "";
+}
+
+std::string InputName(const std::string& Button)
+{
+	if (Button.rfind("dpad", 0) == 0) return "D-Pad " + Button.substr(4);
+	if (Button.size() == 7 && Button.compare(1, 6, "Button") == 0)
+	{
+		return std::string(1, static_cast<char>(Button[0] - 32)) + " Button";
+	}
+	return HumanLabel(Button, "");
+}
+
+std::string HumanLabel(const std::string& AssetName, const std::string& Prefix)
+{
+	const size_t Start = !Prefix.empty() && AssetName.rfind(Prefix, 0) == 0 ? Prefix.size() : 0;
+	std::string Out;
+	for (size_t i = Start; i < AssetName.size(); ++i)
+	{
+		char C = AssetName[i];
+		if (C == '_' || C == '|' || C == '~') C = ' ';
+		const bool bWordStart = i > Start && C >= 'A' && C <= 'Z' && AssetName[i - 1] >= 'a' && AssetName[i - 1] <= 'z';
+		if (bWordStart) Out += ' ';
+		if (Out.empty() && C >= 'a' && C <= 'z') C = static_cast<char>(C - 32);
+		Out += C;
+	}
+	return Out;
+}
+
+std::string SlotLabel(const Layout& In, const std::string& Button, size_t Tab)
+{
+	for (const Param& P : In.Params)
+	{
+		if (P.bBinding && P.Name == Button)
+		{
+			return Tab < P.Slots.size() ? P.Slots[Tab].Label : std::string();
+		}
+	}
+	return "";
+}
+
+void SetValue(Layout& In, const std::string& Name, const std::string& Value)
+{
+	for (Param& P : In.Params)
+	{
+		if (!P.bBinding && P.Name == Name)
+		{
+			P.Value = Value;
+			return;
+		}
+	}
+	Param P;
+	P.Name = Name;
+	P.Value = Value;
+	In.Params.push_back(P);
+}
+
+Layout NewLayout()
+{
+	Layout Out;
+	Out.Base = "https://www.padcrafter.com/index.php";
+	SetValue(Out, "col", "#242424,#606A6E,#FFFFFF");
+	SetValue(Out, "outline", "0");
+	SetValue(Out, "templates", "");
+	SetValue(Out, "plat", "0");
+	return Out;
+}
+
+void AddTab(Layout& In, const std::string& Name)
+{
+	std::string Templates;
+	for (const Param& P : In.Params)
+	{
+		if (P.Name == "templates") Templates = P.Value;
+	}
+	const size_t Index = Templates.empty() ? 0 : TabNames(In).size();
+	// Drop leftover slots so the new tab starts empty.
+	for (Param& P : In.Params)
+	{
+		if (P.bBinding && P.Slots.size() > Index) P.Slots.resize(Index);
+	}
+	SetValue(In, "templates", Templates.empty() ? Name : Templates + "|" + Name);
+}
+
+std::vector<std::string> ApplyEdits(Layout& In, const std::vector<Edit>& Edits)
+{
+	const Layout Before = In;
+	auto TokensFor = [&Before](const std::string& Label, size_t Tab)
+	{
+		std::vector<std::string> Elsewhere;
+		for (const Param& P : Before.Params)
+		{
+			if (!P.bBinding) continue;
+			for (size_t i = 0; i < P.Slots.size(); ++i)
+			{
+				const Slot& S = P.Slots[i];
+				if (S.Keys.empty() || MatchName(S.Label) != MatchName(Label)) continue;
+				if (i == Tab) return S.Keys;
+				if (Elsewhere.empty()) Elsewhere = S.Keys;
+			}
+		}
+		return Elsewhere;
+	};
+
+	for (const Edit& E : Edits)
+	{
+		Param* Target = nullptr;
+		for (Param& P : In.Params)
+		{
+			if (P.bBinding && P.Name == E.Button) Target = &P;
+		}
+		if (!Target)
+		{
+			if (E.Label.empty()) continue;
+			Param P;
+			P.Name = E.Button;
+			P.bBinding = true;
+			In.Params.push_back(P);
+			Target = &In.Params.back();
+		}
+		if (Target->Slots.size() <= E.Tab) Target->Slots.resize(E.Tab + 1);
+		Slot& S = Target->Slots[E.Tab];
+		S.Keys = E.Label.empty() ? std::vector<std::string>() : TokensFor(E.Label, E.Tab);
+		S.Label = E.Label;
+	}
+
+	std::vector<std::string> Dropped;
+	for (const Edit& E : Edits)
+	{
+		const std::string Old = SlotLabel(Before, E.Button, E.Tab);
+		if (Old.empty() || TokensFor(Old, E.Tab).empty()) continue;
+		bool bStillThere = false;
+		for (const Param& P : In.Params)
+		{
+			bStillThere |= P.bBinding && E.Tab < P.Slots.size() && !P.Slots[E.Tab].Keys.empty()
+				&& MatchName(P.Slots[E.Tab].Label) == MatchName(Old);
+		}
+		if (!bStillThere) Dropped.push_back(Old);
+	}
+	return Dropped;
+}
 }

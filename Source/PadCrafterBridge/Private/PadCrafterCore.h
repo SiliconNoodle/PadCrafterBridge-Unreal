@@ -43,6 +43,35 @@ std::string AssetSuffix(const std::string& Label);
 // Lower case letters and digits only, leading "IA_" ignored.
 std::string MatchName(const std::string& Name);
 
+// Tab names made unique the same way for import and export: "Menu", "Menu 2".
+std::vector<std::string> UniqueTabNames(const Layout& In);
+
+// PadCrafter button for an Unreal gamepad FKey name, including the axis keys
+// of the triggers and sticks. Empty if there is none.
+std::string ButtonForKey(const std::string& KeyName);
+// "rightTrigger" -> "Right Trigger".
+std::string InputName(const std::string& Button);
+// "IA_ChangeWeapon" -> "Change Weapon".
+std::string HumanLabel(const std::string& AssetName, const std::string& Prefix);
+
+std::string SlotLabel(const Layout& In, const std::string& Button, size_t Tab);
+
+// An empty layout with PadCrafter's default colours and all platforms.
+Layout NewLayout();
+void SetValue(Layout& In, const std::string& Name, const std::string& Value);
+void AddTab(Layout& In, const std::string& Name);
+
+struct Edit
+{
+	std::string Button;
+	size_t Tab = 0;
+	std::string Label; // empty clears the button
+};
+
+// Writes new labels. Keyboard and mouse tokens follow their label. Returns the
+// labels whose tokens no longer appear anywhere in their tab.
+std::vector<std::string> ApplyEdits(Layout& In, const std::vector<Edit>& Edits);
+
 // Three-way decision for the actions on one key of one mapping context.
 enum class EDecision { NoChange, ApplyUrl, KeepAsset, Conflict };
 EDecision Decide(const std::set<std::string>& LastSync, const std::set<std::string>& Url,

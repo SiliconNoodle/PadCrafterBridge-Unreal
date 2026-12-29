@@ -8,7 +8,7 @@ public class PadCrafterBridge : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UnrealEd",
+			"Core", "CoreUObject", "ApplicationCore", "Engine", "InputCore", "EnhancedInput", "UnrealEd",
 			"Slate", "SlateCore", "ToolMenus", "AssetRegistry", "DeveloperSettings", "Projects"
 		});
 	}
