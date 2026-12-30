@@ -1,4 +1,4 @@
-# PadCrafter Bridge 0.2 (Unreal Engine 5.7)
+# PadCrafter Bridge 0.3 (Unreal Engine 5.7)
 
 Imports PadCrafter layout URLs into Enhanced Input assets, and exports them back.
 
@@ -17,8 +17,8 @@ Imports PadCrafter layout URLs into Enhanced Input assets, and exports them back
 2. Pick an existing layout, or choose New layout and tick its mapping contexts.
 3. Click Export and Copy, then save the layout asset.
 
-Unchanged buttons keep their text exactly. Changed buttons take the action's label, and keyboard
-and mouse icons follow their label. An export counts as a sync for the next import.
+Unchanged inputs keep their text exactly. Changed ones take the action's label. Keys mapped to an
+action with no gamepad button go on a free custom button. An export counts as a sync for the next import.
 
 Project Settings > Plugins > PadCrafter Bridge has the shared-actions option.
 
@@ -30,7 +30,7 @@ Automation test: `PadCrafterBridge.RoundTrip`.
 - `IA_<label>`: input actions. Existing actions are matched by name first.
 
 ## Review window
-Every gamepad change has a row, with a choice of Unreal or URL.
+Every change has a row, with a choice of Unreal or URL.
 
 | Situation | Default |
 | --- | --- |
@@ -38,8 +38,17 @@ Every gamepad change has a row, with a choice of Unreal or URL.
 | Only Unreal changed | Unreal |
 | Both changed | URL |
 
-Assets are never deleted. Keyboard mappings in Unreal are left alone.
+## Keyboard, mouse, chords and triggers
+| In the URL | In Unreal |
+| --- | --- |
+| Key or mouse icon | Mapping on the same action |
+| W A S D or arrows on a stick | 2D action with swizzle and negate modifiers |
+| `A#B` chord, `CTRL+E`, mouse modifiers | Chorded Action trigger |
+| Click and drag icons | Mouse movement chorded on that button |
+| `(Hold)`, `(Tap)`, `(Dbl Tap)` | Hold, Tap, Repeated Tap triggers |
 
-## Not yet
-Reading or writing keyboard and mouse mappings in Unreal, chords, hold and tap triggers.
-A renamed mapping context in the URL creates a new asset and leaves the old one in place.
+A comma-separated label is split into actions only if it has one of those markers. Ctrl, Shift,
+Alt and unbound holding buttons get helper actions named `IA_Modifier_*`.
+
+Some icons have no Unreal equivalent, such as mouse movement on a button. They stay in the URL.
+Assets are never deleted. A renamed mapping context in the URL creates a new asset and leaves the old one.

@@ -1,9 +1,10 @@
 #include "PadCrafterImporter.h"
 
+#include <algorithm>
+
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "EnhancedActionKeyMapping.h"
-#include "EnhancedInputLibrary.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Misc/PackageName.h"
@@ -79,6 +80,7 @@ bool FPadCrafterImport::Analyze(const FString& Url, const FString& Folder, const
 
 	const FString Name = FromUtf8(PadCrafterCore::AssetSuffix(ToUtf8(LayoutName)));
 	const FString Root = Folder.TrimStartAndEnd();
+	RootFolder = Root;
 	LayoutPackage = Root / (TEXT("PC_") + Name);
 	if (Name.IsEmpty() || !Root.StartsWith(TEXT("/Game")) || !FPackageName::IsValidLongPackageName(LayoutPackage))
 	{
@@ -149,83 +151,64 @@ bool FPadCrafterImport::Analyze(const FString& Url, const FString& Folder, const
 	}
 	const std::vector<std::string> PreviousTabs = PadCrafterCore::UniqueTabNames(Previous);
 
-	int32 Chords = 0;
-	TSet<FString> NoGamepadKey;
-
-	for (const PadCrafterCore::Param& Param : Parsed.Params)
+	std::vector<std::string> Notes;
+	for (int32 Index = 0; Index < Contexts.Num(); ++Index)
 	{
-		if (!Param.bBinding)
+		const FString ContextName = Contexts[Index].Tab;
+
+		// What the previous URL said, to recognise labels that export combined.
+		std::vector<PadCrafterCore::Bind> Old;
+		for (int32 OldTab = 0; OldTab < static_cast<int32>(PreviousTabs.size()); ++OldTab)
 		{
-			continue;
+			if (FromUtf8(PreviousTabs[OldTab]) == ContextName)
+			{
+				Old = PadCrafterCore::Desired(Previous, OldTab);
+			}
 		}
+		const FInputState LastSync = Baseline(Layout, ContextName);
+		const FInputState Current = State(Contexts[Index].Existing, &Warnings);
 
-		const bool bChord = Param.Name.find('#') != std::string::npos;
-		const char* KeyName = PadCrafterCore::GamepadKeyName(Param.Name);
-		const bool bStick = PadCrafterCore::IsStick(Param.Name);
-
-		for (int32 Index = 0; Index < static_cast<int32>(Param.Slots.size()) && Index < Contexts.Num(); ++Index)
+		for (const PadCrafterCore::Bind& Bind : PadCrafterCore::Desired(Parsed, Index, &Notes))
 		{
-			const std::string& LabelUtf8 = Param.Slots[Index].Label;
-			if (LabelUtf8.empty())
-			{
-				continue;
-			}
-			if (bChord)
-			{
-				++Chords;
-				continue;
-			}
-			if (!KeyName)
-			{
-				NoGamepadKey.Add(FromUtf8(Param.Name));
-				continue;
-			}
+			const FString Input = FromUtf8(Bind.Input);
+			const FString Label = FromUtf8(Bind.Label);
+			TArray<FPadCrafterWanted>& Wanted = Contexts[Index].Wanted.FindOrAdd(Input);
 
-			const FString Label = FromUtf8(LabelUtf8);
-			const FString TabPart = bShare ? FString() : Contexts[Index].Tab;
-			const std::string MatchKey = PadCrafterCore::MatchName(ToUtf8(TabPart) + LabelUtf8);
-			const FString Id = ActionId(bStick, Contexts[Index].Tab, Label);
-			const FKey Key{FName(KeyName)};
-
-			// Export writes a button with several actions as one label. If that label is
-			// unchanged, it still means the same actions.
-			TArray<int32> Combined;
-			for (int32 Old = 0; Old < static_cast<int32>(PreviousTabs.size()); ++Old)
+			// Export writes several actions on one input as "A / B". Unchanged, it means the same ones.
+			const bool bUnchanged = Label.Contains(TEXT(" / "))
+				&& LastSync.FindRef(Input).Num() > 1
+				&& std::any_of(Old.begin(), Old.end(), [&Bind](const PadCrafterCore::Bind& Other)
+				{
+					return Other.Input == Bind.Input && Other.Label == Bind.Label;
+				});
+			if (bUnchanged)
 			{
-				if (FromUtf8(PreviousTabs[Old]) != Contexts[Index].Tab
-					|| PadCrafterCore::SlotLabel(Previous, Param.Name, Old) != LabelUtf8)
+				for (const FString& Value : LastSync.FindRef(Input))
 				{
-					continue;
-				}
-				const TSet<FString> Paths = Baseline(Layout, Contexts[Index].Tab).FindRef(Key);
-				if (Paths.Num() < 2)
-				{
-					continue;
-				}
-				for (const FString& Path : Paths)
-				{
-					if (UInputAction* Known = LoadObject<UInputAction>(nullptr, *Path, nullptr, LOAD_NoWarn))
+					FString Path;
+					FPadCrafterWanted Item;
+					UnpackBinding(Value, Path, Item.Trigger, Item.Direction);
+					UInputAction* Known = LoadObject<UInputAction>(nullptr, *Path, nullptr, LOAD_NoWarn);
+					if (!Known)
 					{
-						int32 Found = Actions.IndexOfByPredicate(
-							[Known](const FPadCrafterActionPlan& Plan) { return Plan.Existing == Known; });
-						if (Found == INDEX_NONE)
-						{
-							Found = Actions.AddDefaulted();
-							Actions[Found].Label = Known->GetName();
-							Actions[Found].Existing = Known;
-						}
-						Combined.Add(Found);
+						continue;
 					}
-				}
-			}
-			if (Combined.Num() > 0)
-			{
-				for (const int32 Found : Combined)
-				{
-					Contexts[Index].UrlKeys.FindOrAdd(Key).AddUnique(Found);
+					Item.Action = Actions.IndexOfByPredicate(
+						[Known](const FPadCrafterActionPlan& Plan) { return Plan.Existing == Known; });
+					if (Item.Action == INDEX_NONE)
+					{
+						Item.Action = Actions.AddDefaulted();
+						Actions[Item.Action].Label = Known->GetName();
+						Actions[Item.Action].Existing = Known;
+					}
+					Wanted.Add(Item);
 				}
 				continue;
 			}
+
+			const FString TabPart = bShare ? FString() : ContextName;
+			const std::string MatchKey = PadCrafterCore::MatchName(ToUtf8(TabPart) + Bind.Label);
+			const FString Id = ActionId(Bind.bTwoD, ContextName, Label);
 
 			int32 ActionIndex = Actions.IndexOfByPredicate(
 				[&Id](const FPadCrafterActionPlan& Plan) { return Plan.Id == Id; });
@@ -236,7 +219,7 @@ bool FPadCrafterImport::Analyze(const FString& Url, const FString& Folder, const
 				FPadCrafterActionPlan& Action = Actions[ActionIndex];
 				Action.Id = Id;
 				Action.Label = Label;
-				Action.Type = bStick ? EInputActionValueType::Axis2D : EInputActionValueType::Boolean;
+				Action.Type = Bind.bTwoD ? EInputActionValueType::Axis2D : EInputActionValueType::Boolean;
 
 				// An action chosen at an earlier import wins over name matching.
 				if (Layout)
@@ -255,6 +238,7 @@ bool FPadCrafterImport::Analyze(const FString& Url, const FString& Folder, const
 					for (const FAssetData& Data : ExistingActions)
 					{
 						if (Data.PackageName.ToString().StartsWith(TEXT("/Engine"))
+							|| Data.AssetName.ToString().StartsWith(TEXT("IA_Modifier_"))
 							|| PadCrafterCore::MatchName(ToUtf8(Data.AssetName.ToString())) != MatchKey)
 						{
 							continue;
@@ -271,10 +255,20 @@ bool FPadCrafterImport::Analyze(const FString& Url, const FString& Folder, const
 						{
 							return A.GetObjectPathString() < B.GetObjectPathString();
 						});
-						// Prefer the match this mapping context already uses on this key.
-						const TSet<FString> Used = GamepadState(Contexts[Index].Existing).FindRef(Key);
+						// Prefer the match this mapping context already uses on this input.
+						const TSet<FString> Used = Current.FindRef(Input);
 						const FAssetData* Preferred = Action.Candidates.FindByPredicate(
-							[&Used](const FAssetData& Data) { return Used.Contains(Data.GetObjectPathString()); });
+							[&Used](const FAssetData& Data)
+							{
+								for (const FString& Value : Used)
+								{
+									if (Value.StartsWith(Data.GetObjectPathString() + TEXT("|")))
+									{
+										return true;
+									}
+								}
+								return false;
+							});
 						Action.Existing = Cast<UInputAction>((Preferred ? *Preferred : Action.Candidates[0]).GetAsset());
 					}
 				}
@@ -287,19 +281,30 @@ bool FPadCrafterImport::Analyze(const FString& Url, const FString& Folder, const
 				Action.NewPackage = FreePackage(Root / (TEXT("IA_") + FromUtf8(Suffix)), Planned);
 			}
 
-			Contexts[Index].UrlKeys.FindOrAdd(Key).AddUnique(ActionIndex);
+			Wanted.Add(FPadCrafterWanted{ ActionIndex, Bind.Trigger, FromUtf8(Bind.Direction) });
 		}
 	}
 
-	if (Chords > 0)
+	for (const std::string& Note : Notes)
 	{
-		Warnings.Add(FString::Printf(TEXT("%d chord bindings are not imported yet."), Chords));
+		Warnings.AddUnique(FromUtf8(Note));
 	}
-	if (NoGamepadKey.Num() > 0)
+	if (!FindObject<UClass>(nullptr, TEXT("/Script/EnhancedInput.InputTriggerRepeatedTap")))
 	{
-		Warnings.Add(TEXT("No Unreal gamepad key, so not imported: ") + FString::Join(NoGamepadKey.Array(), TEXT(", ")));
+		for (const FPadCrafterContextPlan& Context : Contexts)
+		{
+			for (const auto& Pair : Context.Wanted)
+			{
+				for (const FPadCrafterWanted& Item : Pair.Value)
+				{
+					if (Item.Trigger == PadCrafterCore::ETrigger::DoubleTap)
+					{
+						Warnings.AddUnique(TEXT("This engine has no Repeated Tap trigger, so double taps are mapped without one."));
+					}
+				}
+			}
+		}
 	}
-	Warnings.Add(TEXT("Keyboard and mouse bindings are not imported yet. They stay stored in the layout asset."));
 	return true;
 }
 
@@ -311,34 +316,39 @@ void FPadCrafterImport::ComputeChanges()
 	for (int32 Index = 0; Index < Contexts.Num(); ++Index)
 	{
 		const FPadCrafterContextPlan& Context = Contexts[Index];
-		const TMap<FKey, TSet<FString>> LastSync = Context.Existing
-			? Baseline(Layout, Context.Tab) : TMap<FKey, TSet<FString>>();
-		const TMap<FKey, TSet<FString>> Current = GamepadState(Context.Existing);
+		const FInputState LastSync = Context.Existing ? Baseline(Layout, Context.Tab) : FInputState();
+		const FInputState Current = State(Context.Existing);
 
-		TSet<FKey> Keys;
-		for (const auto& Pair : Context.UrlKeys) { Keys.Add(Pair.Key); }
-		for (const auto& Pair : LastSync) { Keys.Add(Pair.Key); }
-		for (const auto& Pair : Current) { Keys.Add(Pair.Key); }
+		TSet<FString> Inputs;
+		for (const auto& Pair : Context.Wanted) { Inputs.Add(Pair.Key); }
+		for (const auto& Pair : LastSync) { Inputs.Add(Pair.Key); }
+		for (const auto& Pair : Current) { Inputs.Add(Pair.Key); }
 
-		for (const FKey& Key : Keys)
+		for (const FString& Input : Inputs)
 		{
 			FPadCrafterKeyChange Change;
 			Change.Context = Index;
-			Change.Key = Key;
-			Change.Current = Current.FindRef(Key);
+			Change.Input = Input;
+			Change.Current = Current.FindRef(Input);
 
 			TArray<FString> Labels;
-			if (const TArray<int32>* Wanted = Context.UrlKeys.Find(Key))
+			if (const TArray<FPadCrafterWanted>* Wanted = Context.Wanted.Find(Input))
 			{
-				for (const int32 ActionIndex : *Wanted)
+				for (const FPadCrafterWanted& Item : *Wanted)
 				{
-					Change.Url.Add(Actions[ActionIndex].Path());
-					Labels.Add(Actions[ActionIndex].Label);
+					Change.Url.Add(PackBinding(Actions[Item.Action].Path(), Item.Trigger, Item.Direction));
+					FString Text = FromUtf8(PadCrafterCore::ComposeLabel(
+						{ PadCrafterCore::Part{ ToUtf8(Actions[Item.Action].Label), Item.Trigger } }));
+					if (!Item.Direction.IsEmpty())
+					{
+						Text += TEXT(" [") + Item.Direction + TEXT("]");
+					}
+					Labels.AddUnique(Text);
 				}
 			}
 			Change.UrlText = Labels.Num() ? FString::Join(Labels, TEXT(" + ")) : FString(TEXT("(none)"));
 
-			Change.Decision = PadCrafterCore::Decide(ToCore(LastSync.FindRef(Key)), ToCore(Change.Url),
+			Change.Decision = PadCrafterCore::Decide(ToCore(LastSync.FindRef(Input)), ToCore(Change.Url),
 				ToCore(Change.Current));
 			// Where both sides changed, the URL is the default.
 			Change.bUseUrl = Change.Decision == PadCrafterCore::EDecision::ApplyUrl
@@ -372,44 +382,20 @@ bool FPadCrafterImport::Apply(FString& OutError)
 		}
 	}
 
-	for (const FPadCrafterKeyChange& Change : Changes)
+	for (int32 Index = 0; Index < Contexts.Num(); ++Index)
 	{
-		if (!Change.bUseUrl)
+		FInputState Target;
+		for (const FPadCrafterKeyChange& Change : Changes)
 		{
-			continue;
-		}
-		UInputMappingContext* Context = Contexts[Change.Context].Existing;
-		Context->Modify();
-
-		// Mappings present on both sides are not touched, so their triggers and modifiers survive.
-		TArray<TPair<const UInputAction*, FKey>> ToRemove;
-		for (const FEnhancedActionKeyMapping& Mapping : Context->GetMappings())
-		{
-			if (Mapping.Action && !IsChorded(Mapping) && CanonicalKey(Mapping.Key) == Change.Key
-				&& !Change.Url.Contains(Mapping.Action->GetPathName()))
+			if (Change.Context == Index && Change.bUseUrl)
 			{
-				ToRemove.Emplace(Mapping.Action.Get(), Mapping.Key);
+				Target.Add(Change.Input, Change.Url);
 			}
 		}
-		for (const TPair<const UInputAction*, FKey>& Removal : ToRemove)
+		if (Target.Num() > 0 && !ApplyState(Contexts[Index].Existing, Target, RootFolder, OutError))
 		{
-			Context->UnmapKey(Removal.Key, Removal.Value);
+			return false;
 		}
-		for (const FString& Path : Change.Url)
-		{
-			if (!Change.Current.Contains(Path))
-			{
-				const UInputAction* Action = LoadObject<UInputAction>(nullptr, *Path);
-				if (!Action)
-				{
-					OutError = TEXT("Could not load ") + Path;
-					return false;
-				}
-				Context->MapKey(Action, Change.Key);
-			}
-		}
-		Context->MarkPackageDirty();
-		UEnhancedInputLibrary::RequestRebuildControlMappingsUsingContext(Context);
 	}
 
 	if (!Layout)
@@ -438,13 +424,13 @@ bool FPadCrafterImport::Apply(FString& OutError)
 		FPadCrafterContextRecord& Record = Layout->Contexts.AddDefaulted_GetRef();
 		Record.Tab = Context.Tab;
 		Record.Context = Context.Existing;
-		for (const auto& Pair : Context.UrlKeys)
+		for (const auto& Pair : Context.Wanted)
 		{
 			FPadCrafterKeyRecord& KeyRecord = Record.Keys.AddDefaulted_GetRef();
-			KeyRecord.Key = Pair.Key;
-			for (const int32 ActionIndex : Pair.Value)
+			KeyRecord.Input = Pair.Key;
+			for (const FPadCrafterWanted& Item : Pair.Value)
 			{
-				KeyRecord.ActionPaths.Add(Actions[ActionIndex].Path());
+				KeyRecord.ActionPaths.AddUnique(PackBinding(Actions[Item.Action].Path(), Item.Trigger, Item.Direction));
 			}
 		}
 	}

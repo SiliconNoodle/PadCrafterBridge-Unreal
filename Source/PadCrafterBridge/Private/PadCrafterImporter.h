@@ -3,8 +3,7 @@
 #include "CoreMinimal.h"
 #include "AssetRegistry/AssetData.h"
 #include "InputActionValue.h"
-#include "InputCoreTypes.h"
-#include "PadCrafterCore.h"
+#include "PadCrafterBindings.h"
 
 class UInputAction;
 class UInputMappingContext;
@@ -23,19 +22,26 @@ struct FPadCrafterActionPlan
 	FString Path() const;
 };
 
+struct FPadCrafterWanted
+{
+	int32 Action = 0;                    // index into Actions
+	PadCrafterCore::ETrigger Trigger = PadCrafterCore::ETrigger::Press;
+	FString Direction;
+};
+
 struct FPadCrafterContextPlan
 {
 	FString Tab;
 	FString Package;
 	UInputMappingContext* Existing = nullptr;
-	TMap<FKey, TArray<int32>> UrlKeys;   // key -> indices into Actions
+	TMap<FString, TArray<FPadCrafterWanted>> Wanted; // by input
 };
 
 struct FPadCrafterKeyChange
 {
 	int32 Context = 0;
-	FKey Key;
-	TSet<FString> Url;       // action object paths
+	FString Input;
+	TSet<FString> Url;       // "path|trigger|direction"
 	TSet<FString> Current;
 	FString UrlText;         // labels as written in the URL
 	PadCrafterCore::EDecision Decision = PadCrafterCore::EDecision::NoChange;
@@ -60,5 +66,6 @@ public:
 private:
 	FString SourceUrl;
 	FString LayoutPackage;
+	FString RootFolder;
 	UPadCrafterLayout* Layout = nullptr;
 };

@@ -6,6 +6,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SComboBox.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SGridPanel.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -33,9 +34,17 @@ void SPadCrafterChangeMatrix::Construct(const FArguments& InArgs, FPadCrafterImp
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(8)
 		[
-			SNew(STextBlock)
-			.AutoWrapText(true)
-			.Text(FText::FromString(FString::Join(Import->Warnings, TEXT("\n"))))
+			SNew(SBox)
+			.MaxDesiredHeight(110)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					SNew(STextBlock)
+					.AutoWrapText(true)
+					.Text(FText::FromString(FString::Join(Import->Warnings, TEXT("\n"))))
+				]
+			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(8)
 		[
@@ -75,7 +84,7 @@ void SPadCrafterChangeMatrix::Refresh()
 
 	auto ChoiceKey = [](const FPadCrafterKeyChange& Change)
 	{
-		return FString::Printf(TEXT("%d|%s"), Change.Context, *Change.Key.ToString());
+		return FString::Printf(TEXT("%d|%s"), Change.Context, *Change.Input);
 	};
 
 	for (const FPadCrafterKeyChange& Change : Import->Changes)
@@ -100,9 +109,9 @@ TSharedRef<SWidget> SPadCrafterChangeMatrix::BuildMatrix()
 	using namespace PadCrafterSync;
 
 	// Rows are ordered by mapping context, then input name.
-	auto InputText = [](const FKey& Key)
+	auto InputText = [](const FString& Input)
 	{
-		return FromUtf8(PadCrafterCore::InputName(PadCrafterCore::ButtonForKey(ToUtf8(Key.GetFName().ToString()))));
+		return FromUtf8(PadCrafterCore::DisplayInput(ToUtf8(Input)));
 	};
 	TArray<int32> Rows;
 	for (int32 Index = 0; Index < Import->Changes.Num(); ++Index)
@@ -117,7 +126,7 @@ TSharedRef<SWidget> SPadCrafterChangeMatrix::BuildMatrix()
 		const FPadCrafterKeyChange& Left = Import->Changes[A];
 		const FPadCrafterKeyChange& Right = Import->Changes[B];
 		return Left.Context != Right.Context ? Left.Context < Right.Context
-			: InputText(Left.Key) < InputText(Right.Key);
+			: InputText(Left.Input) < InputText(Right.Input);
 	});
 
 	if (Rows.Num() == 0)
@@ -166,7 +175,7 @@ TSharedRef<SWidget> SPadCrafterChangeMatrix::BuildMatrix()
 		};
 
 		AddText(0, Row, FText::FromString(Import->Contexts[Change.Context].Tab));
-		AddText(1, Row, FText::FromString(InputText(Change.Key)));
+		AddText(1, Row, FText::FromString(InputText(Change.Input)));
 		AddText(2, Row, FText::FromString(ActionNames(Change.Current)));
 		Grid->AddSlot(3, Row).Padding(6, 3).HAlign(HAlign_Center)[ Radio(false) ];
 		AddText(4, Row, FText::FromString(Change.UrlText));

@@ -26,9 +26,15 @@ struct FPadCrafterKeyRecord
 {
 	GENERATED_BODY()
 
+	/** Key with any modifiers, such as "SpaceBar" or "Ctrl+E". */
 	UPROPERTY(VisibleAnywhere, Category = "PadCrafter")
+	FString Input;
+
+	/** Written by version 0.2 and earlier instead of Input. */
+	UPROPERTY()
 	FKey Key;
 
+	/** "path|trigger|direction". Version 0.2 and earlier wrote the path alone. */
 	UPROPERTY(VisibleAnywhere, Category = "PadCrafter")
 	TArray<FString> ActionPaths;
 };

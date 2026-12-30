@@ -1,4 +1,5 @@
 #include "PadCrafterCore.h"
+#include "PadCrafterBindings.h"
 
 #include <cstring>
 
@@ -365,7 +366,7 @@ std::vector<std::string> ApplyEdits(Layout& In, const std::vector<Edit>& Edits)
 			for (size_t i = 0; i < P.Slots.size(); ++i)
 			{
 				const Slot& S = P.Slots[i];
-				if (S.Keys.empty() || MatchName(S.Label) != MatchName(Label)) continue;
+				if (S.Keys.empty() || MatchName(SplitLabel(S.Label).front().Name) != MatchName(SplitLabel(Label).front().Name)) continue;
 				if (i == Tab) return S.Keys;
 				if (Elsewhere.empty()) Elsewhere = S.Keys;
 			}
@@ -404,7 +405,7 @@ std::vector<std::string> ApplyEdits(Layout& In, const std::vector<Edit>& Edits)
 		for (const Param& P : In.Params)
 		{
 			bStillThere |= P.bBinding && E.Tab < P.Slots.size() && !P.Slots[E.Tab].Keys.empty()
-				&& MatchName(P.Slots[E.Tab].Label) == MatchName(Old);
+				&& MatchName(SplitLabel(P.Slots[E.Tab].Label).front().Name) == MatchName(SplitLabel(Old).front().Name);
 		}
 		if (!bStillThere) Dropped.push_back(Old);
 	}
